@@ -112,6 +112,8 @@ if ! write_reply 2>/dev/null; then
   exit 1
 fi
 echo "replied $ID"
+# Answered: close it on the open-asks list (see inbox-watch.sh / open-asks.sh).
+rm -f "$DIR/mail/open/$ID.md" "$DIR/mail/open/$ID.nag" 2>/dev/null || true
 REPLY="$DIR/mail/replies/$ID.md"
 
 [ "$PUSH" = 1 ] || exit 0

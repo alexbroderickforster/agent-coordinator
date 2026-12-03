@@ -124,7 +124,7 @@ The coordinator itself is a **Claude Code** session. It relies on Claude Code's 
 | Codex in the same cmux as the coordinator | `.coordinator/cmux-say.sh` types into the coordinator's terminal |
 | Any agent on **another machine** (a teammate's laptop, CI, cloud) | A comment on one agreed GitHub "coordination" issue |
 
-The coordinator runs `inbox-watch.sh` in the background, which wakes it for mailbox messages and new issue comments.
+The coordinator runs `inbox-watch.sh` in the background, which wakes it for mailbox messages and new issue comments. Every delivered message stays on an open-asks list until it is answered or closed, and a recurring sweep backs up the watcher, so a busy coordinator can't silently drop a message.
 
 **Best practice, in order:**
 1. **Let the coordinator start sessions.** They get the rules, a worktree, and a registry entry from minute one.
@@ -148,16 +148,20 @@ skills/agent-coordinator/
     ratchets.md                  every mistake becomes a check; the proposed post-merge QA loop
     consensus-review.md          two independent cross-vendor reviewers, then the coordinator decides
     guard-hook.md                the optional Bash guard: threat model, config, safe install
+    inbox-sweep.md               open asks, recurring sweep, streaming watcher: no dropped messages
     lessons.md                   the incident log behind every rule
   templates/
     AGENT-COORDINATION.md        the guide every other agent reads
     kickoff-template.md          briefing for a new session
     slot-log.md, session-registry.md
     ask-coordinator.sh, coordinator-reply.sh, inbox-watch.sh   file mailbox + GitHub-issue watcher
+    open-asks.sh                 messages delivered but not yet answered; close with a reason
     cmux-say.sh                  type into another agent's terminal (with the Enter-timing fix)
     cmux-deliver.sh              same, then verify it was submitted (Enter/Tab retries)
     go-ledger.sh, sessions.map   typed GO ledger (ACK, check, consume, revoke); who to push replies to
     judge.sh                     merge judge: scope, spec+diff packet, carried findings, strict verdicts
+    merge-guard.sh               run before every merge: exact head, ready, all runs green, required suites ran
+    merge-guard.rules.example    optional path -> required CI suite rules for merge-guard.sh
     hooks/guard.sh               PreToolUse Bash tripwire (+ guard_parse.py, settings-snippet.json)
     coordinator.conf.example     project settings: live hosts, secret-bearing commands, judge patterns
     deploy-watch.sh              audit-log watcher: catches changes made without a GO (Cloud Run example)
@@ -188,6 +192,19 @@ tests/run.sh                     tests for the scripts (temp dirs and fake binar
 - Starting sessions with `--dangerously-skip-permissions` / Codex's bypass flag is your call. It removes per-command prompts, and safety then rests on the GO process and each kickoff's rules. `setup.md` covers the trade-off.
 - Keep secrets and personal data out of terminal messages, mailbox files and GitHub comments. The skill tells agents to report counts only.
 - The guard hook is optional and Claude Code only. Install it by appending to your existing `PreToolUse` hooks, with a backup first and `guard.sh --selftest` after (`references/guard-hook.md`).
+
+## Changelog
+
+- **0.10.0**
+  - Open asks: every delivered mailbox message stays open until a reply or `open-asks.sh close <id> <why>`; the watcher re-wakes the coordinator while any is older than 20 minutes.
+  - `references/inbox-sweep.md`: a recurring scheduled sweep plus a streaming watcher, so the inbox doesn't depend on re-arming a one-shot watcher by hand.
+  - `merge-guard.sh`: the only merge signal; waits for runs that "ready for review" starts, and requires path-required suites to have actually run on the exact head.
+  - GO ledger: artifact names with inner spaces match exactly; a comma artifact warns that it will be read as a list.
+  - Judge: cross-PR follow-up verdicts no longer compare round numbers from different PRs; optional `JUDGE_MODEL` / `JUDGE_EFFORT`.
+  - 27 new general lessons: relayed approvals, one judge chain at a time, merge-commit stacks, known-failing test cells, draft force-pushes, glob archiving, and more.
+- **0.9.2**: optional trusted preflight gate and pinned review packets.
+- **0.9.1**: measured local verification guidance.
+- **0.9.0**: ratchets, typed GO ledger, guard hook, stricter judge.
 
 ## Contributing
 

@@ -1,0 +1,4 @@
+# merge-guard.rules: path-required suites (see merge-guard.sh). TAB-separated:
+# <path ERE>	<exclude ERE or ->	<check name>[|<check name>...]
+# Example (uncomment and edit):
+# ^(app/|\.github/workflows/test-app\.yml)	^app/.*\.md$	app unit tests|app db suites

@@ -33,6 +33,9 @@ Agents grade their own work too kindly. For a PR that needs it, give no merge GO
 - [ ] Log the verdict with the GO (`go-ledger.sh add ... "judge: PASS (codex)"`). Posting it on the PR is optional and outward-facing.
 - [ ] A new head commit after the verdict needs a fresh judge if it changes non-test code.
 - [ ] PRs that change process-wide caches, locks or other concurrency need a cold-start concurrency test before merge: a fresh process on production-like CPU limits, many concurrent requests at cold caches, every request answered. Review and single-instance probes miss carrier-pinning hangs (lesson: virtual threads plus `synchronized` around blocking work froze a 1-vCPU instance).
+- [ ] Judges run one at a time, as ONE sequential chain; never several pgrep-based waiters.
+- [ ] Right before the merge: `merge-guard.sh <PR> <exact-head-sha>` exits 0 (head unchanged, ready, all runs for that head green, path-required suites actually ran). A moved head in a merge-commit stack is approved only if its parents are exactly the previously approved heads.
+- [ ] Known-failing test cells assert their exact failure; an "allowed" cell that fails differently, or passes unexpectedly, fails the suite.
 
 ## Before GO on a deploy / stage
 - [ ] The PR is MERGED and its commit is on `origin/main` (`gh pr view N --json state,mergeCommit`; `git branch -r --contains <sha>`).

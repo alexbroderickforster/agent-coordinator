@@ -273,7 +273,7 @@ scope_match() {
   IFS=, read -r -a items <<< "$have"
   [ "${#items[@]}" -gt 0 ] || deny "has an empty $name scope"
   for item in "${items[@]}"; do
-    item=${item// /}
+    item=${item#"${item%%[![:space:]]*}"}; item=${item%"${item##*[![:space:]]}"}  # trim ends only; inner spaces are part of the name
     [ -n "$item" ] || continue
     [ "$item" = "$want" ] && return 0
     if [ "$name" = artifact ] && [[ $item =~ $HEX_RE ]] && [[ $want =~ $HEX_RE ]]; then
@@ -346,6 +346,9 @@ case "$CMD" in
     if [ "$KIND" = GO ] && { [ "$SERVICE" = "$UNSPEC" ] || [ "$ACTION" = "$UNSPEC" ] || [ "$ARTIFACT" = "$UNSPEC" ]; }; then
       warn "$GID has no full scope (--service, --action, --artifact); it is tracked but can never pass check"
     fi
+    case "$ARTIFACT" in *,*)
+      warn "$GID artifact contains a comma, so check treats it as a LIST of alternatives: $(printf '%s' "$ARTIFACT" | tr ',' '\n' | sed 's/^ *//;s/^/[/;s/$/]/' | tr '\n' ' ')- if any item should contain a comma itself, revoke and re-add with another separator such as +";;
+    esac
     ;;
   ack)
     [ $# -ge 1 ] || die "usage: go-ledger.sh ack <go-id> [note]"

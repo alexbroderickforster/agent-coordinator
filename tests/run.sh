@@ -29,7 +29,8 @@ export COORD_DIR="$T/coord"
 mkdir -p "$COORD_DIR" "$T/bin" "$T/out" "$T/orig" || setup_fail "mkdir under $T"
 case "$(cd "$COORD_DIR" && pwd -P)/" in "$(cd "$REPO" && pwd -P)/"*) setup_fail "COORD_DIR is inside the repo";; esac
 unset COORD_SESSIONS_MAP COORD_NAME COORD_GH_ISSUE COORD_GO_TTL_MIN COORD_LOCK_TEST_HOLD_SEC COORD_LOCK_WAIT_SEC \
-      REPO_DIR JUDGE_REPO_DIR JUDGE_OUT JUDGE_LINES JUDGE_STATUS_REPO JUDGE_RISK_RE JUDGE_CODE_RE JUDGE_UNSET_ENV GUARD_BUDGET_SEC \
+      REPO_DIR JUDGE_REPO_DIR JUDGE_OUT JUDGE_LINES JUDGE_STATUS_REPO JUDGE_RISK_RE JUDGE_CODE_RE JUDGE_UNSET_ENV JUDGE_MODEL JUDGE_EFFORT GUARD_BUDGET_SEC \
+      COORD_OPEN_MIN MERGE_GUARD_RULES SETTLE MAX_WAIT \
       JUDGE_PREFLIGHT_REQUIRED JUDGE_PREFLIGHT_CHECKER JUDGE_PREFLIGHT_CHECKER_SHA256 JUDGE_PREFLIGHT_PROFILES_SHA256 JUDGE_PREFLIGHT_RECEIPT
 # the project config every guard and judge test runs with
 export GUARD_CONF="$T/coordinator.conf" COORD_CONF="$T/coordinator.conf"
@@ -383,13 +384,13 @@ OLD="$T/old"; mkdir -p "$OLD/mail" "$OLD.orig/mail"
 NOW=$(date +%s)
 {
   printf 'id\tto\tstatus\tsent_utc\tsent_epoch\tdone_utc\tnagged_epoch\tsummary\n'
-  printf 'GO-W6\tShop worker (Codex)\tACKED\t2026-10-26T19:22:03Z\t1793042523\t2026-10-26T19:22:33Z\t0\tR6 sandbox run ff9f034dc 120/200\n'
-  printf 'HOLD-P50\tPeer P\tACKED\t2026-11-02T00:47:48Z\t1793580468\t2026-11-02T00:48:27Z\t0\twait for the owner to confirm\n'
-  printf 'GO-X1\tSomeone\tCANCELLED\t2026-11-02T01:00:00Z\t1793581200\t2026-11-02T01:05:00Z\t0\tsuperseded\n'
-  printf 'GO-recent\tPeer R\tACKED\t2026-11-03T08:00:00Z\t%s\t2026-11-03T08:01:00Z\t0\trecent legacy go\n' $((NOW - 600))
-  printf 'GO-P1\tPeer Q\tPENDING\t2026-11-03T08:05:00Z\t%s\t\t0\tlegacy pending\n' $((NOW - 1230))
-  printf 'GO-P2\tPeer Q\tPENDING\t2026-11-03T08:06:00Z\t%s\t\t0\tlegacy pending two\n' $((NOW - 2010))
-  printf 'GO-P3\tPeer S\tPENDING\t2026-11-03T08:07:00Z\t%s\t\t0\tstale candidate\n' $((NOW - 2430))
+  printf 'GO-legacy1\tWorker A (Codex)\tACKED\t2026-10-26T07:33:20Z\t1793000000\t2026-10-26T07:33:50Z\t0\tsandbox run 0a1b2c3d4 120/200\n'
+  printf 'HOLD-legacy2\tPeer P\tACKED\t2026-10-14T17:46:40Z\t1792000000\t2026-10-14T17:47:20Z\t0\twait for the owner to confirm\n'
+  printf 'GO-legacy3\tSomeone\tCANCELLED\t2026-10-14T18:06:40Z\t1792001200\t2026-10-14T18:11:40Z\t0\tsuperseded\n'
+  printf 'GO-recent\tPeer R\tACKED\t2026-09-15T08:00:00Z\t%s\t2026-09-15T08:01:00Z\t0\trecent legacy go\n' $((NOW - 600))
+  printf 'GO-P1\tPeer Q\tPENDING\t2026-09-15T08:05:00Z\t%s\t\t0\tlegacy pending\n' $((NOW - 1230))
+  printf 'GO-P2\tPeer Q\tPENDING\t2026-09-15T08:06:00Z\t%s\t\t0\tlegacy pending two\n' $((NOW - 2010))
+  printf 'GO-P3\tPeer S\tPENDING\t2026-09-15T08:07:00Z\t%s\t\t0\tstale candidate\n' $((NOW - 2430))
 } > "$OLD/mail/go-ledger.tsv"
 cp "$OLD/mail/go-ledger.tsv" "$OLD.orig/mail/go-ledger.tsv"
 if [ -n "$ORIG_L" ]; then
@@ -409,7 +410,7 @@ if [ -n "$ORIG_L" ]; then
   # ack/cancel stamp "now": mask ISO timestamps so a second boundary between
   # the two runs can't make identical behaviour look different
   mask_ts() { sed -E 's/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z/<ts>/g'; }
-  for args in "ack GO-P1" "ack GO-P1" "ack GO-nope" "cancel GO-P2" "cancel GO-W6" "list"; do
+  for args in "ack GO-P1" "ack GO-P1" "ack GO-nope" "cancel GO-P2" "cancel GO-legacy1" "list"; do
     # shellcheck disable=SC2086
     A=$(COORD_DIR="$OLD" "$L" $args 2>&1); ra=$?; B=$(COORD_DIR="$OLD.orig" "$ORIG_L" $args 2>&1); rb=$?
     A=$(printf '%s' "$A" | mask_ts); B=$(printf '%s' "$B" | mask_ts)
@@ -420,14 +421,14 @@ else
   echo "  (skipped: byte-compat checks need git history with $ORIG_REV)"
 fi
 SUM0=$(shasum < "$OLD/mail/go-ledger.tsv")
-run env COORD_DIR="$OLD" "$L" show GO-W6
+run env COORD_DIR="$OLD" "$L" show GO-legacy1
 has "legacy row reads as kind GO" "kind: GO" "$OUT"; has "legacy row marked legacy" "format: legacy" "$OUT"
 run env COORD_DIR="$OLD" "$L" check GO-recent "${SCOPE[@]}"
 check_rc "a recent legacy GO still never passes" 1 "$RC" "$OUT"
-run env COORD_DIR="$OLD" "$L" check HOLD-P50 "${SCOPE[@]}"
+run env COORD_DIR="$OLD" "$L" check HOLD-legacy2 "${SCOPE[@]}"
 check_rc "legacy HOLD- id denied" 1 "$RC" "$OUT"
 run env COORD_DIR="$OLD" "$L" list --typed
-has "list --typed shows legacy kind" "HOLD-P50" "$OUT"
+has "list --typed shows legacy kind" "HOLD-legacy2" "$OUT"
 cond "reads/checks never rewrite the old file" '[ "$SUM0" = "$(shasum < "$OLD/mail/go-ledger.tsv")" ]'
 LEG_BEFORE=$(grep -v '^GO-recent	' "$OLD/mail/go-ledger.tsv")
 run env COORD_DIR="$OLD" "$L" revoke GO-recent the owner said stop
@@ -811,6 +812,7 @@ esac
 EOF
 cat > "$T/bin/codex" <<'EOF'
 #!/bin/bash
+[ -z "${FAKE_CODEX_ARGS:-}" ] || printf '%s\n' "$@" > "$FAKE_CODEX_ARGS"
 out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
 cat > "${FAKE_CODEX_PROMPT:?}"
 [ -z "${FAKE_CODEX_ENV:-}" ] || echo "optin=${PROD_OPTIN-unset}" > "$FAKE_CODEX_ENV"
@@ -1427,7 +1429,7 @@ guard allow kill-pattern 'kill $(cat server.pid)'
 guard allow kill-pattern 'kill -0 1234'
 # the inbox watcher is never started with &
 guard deny watcher-bg '.coordinator/inbox-watch.sh &'
-guard deny watcher-bg '/srv/work/.coordinator/inbox-watch.sh 2026-11-03T18:00:00Z &'
+guard deny watcher-bg '/srv/work/.coordinator/inbox-watch.sh 2030-01-31T18:00:00Z &'
 guard deny watcher-bg 'nohup /srv/work/.coordinator/inbox-watch.sh > /tmp/w.log 2>&1 &'
 guard deny watcher-bg '(inbox-watch.sh) &'
 guard allow watcher-bg '/srv/work/.coordinator/inbox-watch.sh'
@@ -1508,7 +1510,7 @@ guard allow kill-pattern 'cat pids.txt | while read -r pid; do kill "$pid"; done
 # the watcher run by a shell, backgrounded
 guard deny watcher-bg 'bash .coordinator/inbox-watch.sh &'
 guard deny watcher-bg "bash -c '.coordinator/inbox-watch.sh' &"
-guard deny watcher-bg 'sh -x /srv/work/.coordinator/inbox-watch.sh 2026-11-03T10:00:00Z &'
+guard deny watcher-bg 'sh -x /srv/work/.coordinator/inbox-watch.sh 2030-01-31T10:00:00Z &'
 guard deny watcher-bg 'nohup bash .coordinator/inbox-watch.sh >/dev/null 2>&1 &'
 guard deny watcher-bg '(bash .coordinator/inbox-watch.sh) &'
 guard deny watcher-bg 'zsh -- .coordinator/inbox-watch.sh &'
@@ -1531,21 +1533,21 @@ has "no config: selftest says the project rows are INACTIVE" "INACTIVE" "$OUT"
 OUT=$("$G" --selftest 2>&1)
 has "selftest names the project's live hosts" "live hosts: app.example.com" "$OUT"
 has "selftest names the project's secret rows" "secret rows: cli, describe, fields, api_host, rest" "$OUT"
-C2="$T/two-hosts.conf"
+TWOHOSTS_CONF="$T/two-hosts.conf"
 printf '%s\n' "# GUARD_LIVE_HOSTS='commented.example.org'" "GUARD_LIVE_HOSTS='old.example.org'" \
-  'GUARD_LIVE_HOSTS="a.example.org b.example.org"' > "$C2"
-gq "$C2" 'for p in x y; do curl -s https://b.example.org/$p; done'
+  'GUARD_LIVE_HOSTS="a.example.org b.example.org"' > "$TWOHOSTS_CONF"
+gq "$TWOHOSTS_CONF" 'for p in x y; do curl -s https://b.example.org/$p; done'
 check_rc "the second of two configured hosts is guarded" 2 "$RC" "$OUT"; has "names the row" "(live-burst)" "$OUT"
 has "the message names the configured hosts" "a.example.org, b.example.org" "$OUT"
-gq "$C2" 'for p in x y; do curl -s https://app.example.com/$p; done'
+gq "$TWOHOSTS_CONF" 'for p in x y; do curl -s https://app.example.com/$p; done'
 check_rc "a host that is not configured is not guarded" 0 "$RC" "$OUT"
-gq "$C2" 'for p in x y; do curl -s https://old.example.org/$p; done'
+gq "$TWOHOSTS_CONF" 'for p in x y; do curl -s https://old.example.org/$p; done'
 check_rc "the last line for a key wins" 0 "$RC" "$OUT"
-gq "$C2" 'for p in x y; do curl -s https://commented.example.org/$p; done'
+gq "$TWOHOSTS_CONF" 'for p in x y; do curl -s https://commented.example.org/$p; done'
 check_rc "a commented-out line is never read" 0 "$RC" "$OUT"
-gq "$C2" 'for p in x y; do curl -s https://a.example.org.evil.test/$p; done'
+gq "$TWOHOSTS_CONF" 'for p in x y; do curl -s https://a.example.org.evil.test/$p; done'
 check_rc "a host is matched whole, not as a prefix of another host" 0 "$RC" "$OUT"
-gq "$C2" "idpctl config describe --format=json"
+gq "$TWOHOSTS_CONF" "idpctl config describe --format=json"
 check_rc "secret rows are off when not configured" 0 "$RC" "$OUT"
 C3="$T/bad.conf"; printf "GUARD_LIVE_HOSTS='app.example.com'\nGUARD_SECRET_CLI_RE='(unclosed'\n" > "$C3"
 gq "$C3" 'pkill -f node'
@@ -1667,6 +1669,100 @@ check_rc "standalone gate creates a private audit directory" 0 "$RC" "$OUT"
 cond "audit directory mode is0700 despite permissive caller umask" '[ "$(python3 -c "import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))" "$T/private-gate-dir")" = 0o700 ]'
 has "audit distinguishes blocked and allowed validations" '"result": "BLOCK"' "$(cat "$T/gate-out/preflight-events.jsonl")"
 has "audit records standalone check separately" '"mode": "preflight"' "$(cat "$T/gate-out/preflight-events.jsonl")"
+
+# ---------------------------------------------------------------------------
+section "ledger: inner spaces and comma artifacts"
+addack GO-sp --service store --action upload --artifact "Test 01 folder/"
+run "$L" check GO-sp --service store --action upload --artifact "Test 01 folder/"
+check_rc "artifact with inner spaces passes an exact check" 0 "$RC" "$OUT"
+run "$L" check GO-sp --service store --action upload --artifact "Test01folder/"
+check_rc "a space-stripped spelling does not match" 1 "$RC" "$OUT"
+run "$L" add GO-cm Peer --service api --action write --artifact "a=1,b=2" -- "comma artifact"
+check_rc "comma artifact is still logged" 0 "$RC" "$OUT"
+has "comma artifact warns it is a list" "LIST of alternatives" "$OUT"
+has "comma warning shows the split" "[a=1] [b=2]" "$OUT"
+run "$L" add GO-pl Peer --service api --action write --artifact "a=1+b=2" -- "plus artifact"
+hasnt "a + joined artifact gives no list warning" "LIST of alternatives" "$OUT"
+
+# ---------------------------------------------------------------------------
+section "open asks: inbox-watch tracks, reply/close clears, nag repeats"
+OA="$T/openasks"; mkdir -p "$OA/mail/inbox"
+cp "$NEXT/inbox-watch.sh" "$NEXT/open-asks.sh" "$NEXT/go-ledger.sh" "$NEXT/coordinator-reply.sh" "$OA/"
+printf 'from: Peer A\nid: m1\nsent: now\n\nplease review the plan\n' > "$OA/mail/inbox/m1.md"
+printf 'from: Peer B\nid: m2\nsent: now\n\nACK GO-x1\n' > "$OA/mail/inbox/m2.md"
+run env COORD_DIR="$OA" "$OA/inbox-watch.sh"
+check_rc "watcher exits on new mail" 0 "$RC" "$OUT"
+has "watcher prints the message" "=== MAILBOX m1" "$OUT"
+cond "delivered message is archived" '[ -e "$OA/mail/inbox/read/m1.md" ] && [ ! -e "$OA/mail/inbox/m1.md" ]'
+cond "delivered messages are OPEN" '[ -e "$OA/mail/open/m1.md" ] && [ -e "$OA/mail/open/m2.md" ]'
+run env COORD_DIR="$OA" "$OA/open-asks.sh"
+has "list shows the open ask" "m1  from: Peer A :: please review the plan" "$OUT"
+run env COORD_DIR="$OA" "$OA/open-asks.sh" close-acks
+has "close-acks closes a bare ACK" "closed m2 (bare ACK)" "$OUT"
+cond "close-acks leaves a real question open" '[ -e "$OA/mail/open/m1.md" ] && [ ! -e "$OA/mail/open/m2.md" ]'
+touch -t "$(stamp_ago 1500)" "$OA/mail/open/m1.md"
+run env COORD_DIR="$OA" COORD_OPEN_MIN=20 "$OA/inbox-watch.sh"
+check_rc "an old open ask wakes the watcher" 0 "$RC" "$OUT"
+has "UNANSWERED block names it" "OPEN-ASK m1 from: Peer A" "$OUT"
+cond "a nag marker was written" '[ -e "$OA/mail/open/m1.nag" ]'
+run env COORD_DIR="$OA" "$OA/open-asks.sh" close m9
+check_rc "closing an id that is not open fails" 1 "$RC" "$OUT"
+run env COORD_DIR="$OA" "$OA/open-asks.sh" close ../m1
+check_rc "close refuses a path-like id" 2 "$RC" "$OUT"
+run env COORD_DIR="$OA" "$OA/open-asks.sh" close m1 "answered by SendMessage"
+has "close by id" "closed m1" "$OUT"
+cond "close removes the ask and its nag" '[ ! -e "$OA/mail/open/m1.md" ] && [ ! -e "$OA/mail/open/m1.nag" ]'
+has "close is logged with its reason" "answered by SendMessage" "$(cat "$OA/mail/open-closed.log")"
+printf 'from: Peer C\nid: m3\nsent: now\n\nq\n' > "$OA/mail/open/m3.md"; touch "$OA/mail/open/m3.nag"
+printf 'from: Peer C\nid: m3\nsent: now\n\nq\n' > "$OA/mail/inbox/read/m3.md"
+run env COORD_DIR="$OA" "$OA/coordinator-reply.sh" --no-push m3 "answer"
+cond "coordinator-reply closes the open ask" '[ ! -e "$OA/mail/open/m3.md" ] && [ ! -e "$OA/mail/open/m3.nag" ]' "rc=$RC $OUT"
+
+# ---------------------------------------------------------------------------
+section "merge-guard.sh"
+MG="$NEXT/merge-guard.sh"; MB="$T/mgbin"; mkdir -p "$MB"
+GSHA=0123456789abcdef0123456789abcdef01234567
+cat > "$MB/gh" <<'FAKEGH'
+#!/bin/bash
+case "$1 $2" in
+  "pr view") printf '%s\t%s\t%s\n' "${FG_HEAD:?}" "${FG_STATE:-OPEN}" "${FG_DRAFT:-false}";;
+  "run list") printf '%b' "${FG_RUNS:-}";;
+  "pr checks") printf '%b' "${FG_CHECKS:-}";;
+  "pr diff") printf '%b' "${FG_FILES:-}";;
+  "repo view") echo "example-org/example-repo";;
+  *) exit 1;;
+esac
+FAKEGH
+chmod +x "$MB/gh"
+mg() { run env PATH="$MB:$REAL_PATH" SETTLE=0 MAX_WAIT=0 MERGE_GUARD_RULES="${MGR:-$T/none.rules}" "$@" "$MG" 7 "$GSHA" example-org/example-repo; }
+run "$MG" 7 abc
+check_rc "usage: a short sha is refused" 2 "$RC" "$OUT"
+mg FG_HEAD=$GSHA FG_RUNS='ci\tcompleted\tsuccess\n' FG_CHECKS='unit\tpass\n'
+check_rc "all green on the exact head: OK" 0 "$RC" "$OUT"; has "OK line" "GUARD OK: 7 @ $GSHA" "$OUT"
+mg FG_HEAD=fedcba9876543210fedcba9876543210fedcba98 FG_RUNS='ci\tcompleted\tsuccess\n'
+check_rc "head moved: FAIL" 1 "$RC" "$OUT"; has "names the moved head" "head moved" "$OUT"
+mg FG_HEAD=$GSHA FG_DRAFT=true
+check_rc "draft: FAIL" 1 "$RC" "$OUT"
+mg FG_HEAD=$GSHA FG_RUNS='ci\tcompleted\tfailure\n'
+check_rc "a failed run: FAIL" 1 "$RC" "$OUT"
+mg FG_HEAD=$GSHA FG_RUNS='ci\tin_progress\t\n'
+check_rc "pending at timeout: exit 2" 2 "$RC" "$OUT"; has "timeout names pending" "GUARD TIMEOUT" "$OUT"
+printf '# comment\n^app/\t^app/.*\\.md$\tapp unit tests|app db suites\n' > "$T/mg.rules"
+MGR="$T/mg.rules" mg FG_HEAD=$GSHA FG_RUNS='ci\tcompleted\tsuccess\n' FG_CHECKS='app unit tests\tskipping\napp db suites\tpass\n' FG_FILES='app/core.py\n'
+check_rc "a path-required suite that only skipped: FAIL" 1 "$RC" "$OUT"; has "names the suite" "required suite 'app unit tests'" "$OUT"
+MGR="$T/mg.rules" mg FG_HEAD=$GSHA FG_RUNS='ci\tcompleted\tsuccess\n' FG_CHECKS='gate / app unit tests\tpass\ngate / app db suites\tpass\n' FG_FILES='app/core.py\n'
+check_rc "required suites reported via a reusable workflow pass" 0 "$RC" "$OUT"
+MGR="$T/mg.rules" mg FG_HEAD=$GSHA FG_RUNS='ci\tcompleted\tsuccess\n' FG_CHECKS='app unit tests\tskipping\n' FG_FILES='app/README.md\ndocs/x.md\n'
+check_rc "an excluded path needs no suite" 0 "$RC" "$OUT"
+cond "the shipped rules example has no active rule" '[ "$(grep -v "^#" "$NEXT/merge-guard.rules.example" | grep -c .)" = 0 ]'
+
+# ---------------------------------------------------------------------------
+section "judge.sh: model settings"
+run env PATH="$JP" TMPDIR="$T/tmp" COORD_CONF="$T/empty-judge.conf" FAKE_CODEX_ARGS="$T/out/args1" FAKE_CODEX_OUTPUT='VERDICT: PASS' "$J" codex 999 "$T/out/model0.md" --no-prior
+cond "no JUDGE_MODEL: no -m flag" '! grep -qx -- -m "$T/out/args1"' "$(cat "$T/out/args1" 2>&1)"
+run env PATH="$JP" TMPDIR="$T/tmp" COORD_CONF="$T/empty-judge.conf" JUDGE_MODEL=strong-model JUDGE_EFFORT=high FAKE_CODEX_ARGS="$T/out/args2" FAKE_CODEX_OUTPUT='VERDICT: PASS' "$J" codex 999 "$T/out/model1.md" --no-prior
+has "JUDGE_MODEL reaches codex" "strong-model" "$(cat "$T/out/args2" 2>&1)"
+has "JUDGE_EFFORT reaches codex" "model_reasoning_effort=high" "$(cat "$T/out/args2" 2>&1)"
 
 # ---------------------------------------------------------------------------
 section "isolation"

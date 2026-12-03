@@ -6,7 +6,8 @@ In the project root (or the parent folder that holds several repos), create `.co
 ```sh
 mkdir -p .coordinator
 cp <skill>/templates/{AGENT-COORDINATION.md,slot-log.md,session-registry.md,kickoff-template.md} .coordinator/
-cp <skill>/templates/{cmux-say.sh,cmux-deliver.sh,ask-coordinator.sh,coordinator-reply.sh,inbox-watch.sh,go-ledger.sh,judge.sh,deploy-watch.sh,restore-agents.py,sessions.map} .coordinator/
+cp <skill>/templates/{cmux-say.sh,cmux-deliver.sh,ask-coordinator.sh,coordinator-reply.sh,inbox-watch.sh,open-asks.sh,go-ledger.sh,judge.sh,merge-guard.sh,deploy-watch.sh,restore-agents.py,sessions.map} .coordinator/
+cp <skill>/templates/merge-guard.rules.example .coordinator/merge-guard.rules   # optional: path-required CI suites
 cp <skill>/templates/coordinator.conf.example .coordinator/coordinator.conf     # then edit: live hosts, judge settings
 mkdir -p .coordinator/hooks && cp <skill>/templates/hooks/* .coordinator/hooks/   # optional guard hook
 touch .coordinator/lessons.md .coordinator/checklist-local.md
@@ -23,6 +24,9 @@ The plugin's templates change between versions; the project's copies in `.coordi
 2. Back up `.coordinator/` (`cp -R .coordinator .coordinator.bak-$(date +%Y%m%d%H%M%S)`, leaving out `mail/` if it's large).
 3. Install in two steps, stable pieces first (guard-hook.md, "Install it in two steps"): the ledger and messaging scripts while nothing holds the ledger lock, then the judge and guard after review.
 4. Re-apply any project fixes you'd made to your copies, and keep your `coordinator.conf`.
+
+## 1b. Inbox backstop
+Before taking requests, create the recurring inbox sweep and the streaming watcher (references/inbox-sweep.md). A one-shot watcher that only you re-arm will be forgotten during a busy stretch.
 
 ## 2. Channels
 See connecting-sessions.md for the full table. In short: Claude Code on the same machine uses `SendMessage`; any agent on the same machine can use the file mailbox (`ask-coordinator.sh`); agents on other machines use a GitHub coordination issue. If you use that, create one issue (e.g. "Agent coordination: slot requests") and run the watcher with `COORD_GH_ISSUE=owner/repo#N`.

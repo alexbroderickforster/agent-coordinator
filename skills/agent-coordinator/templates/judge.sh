@@ -57,6 +57,9 @@
 #                               caches, memoization, transactions)
 #   JUDGE_UNSET_ENV             env names removed before running the Codex
 #                               judge (e.g. a "may touch production" opt-in)
+#   JUDGE_MODEL / JUDGE_EFFORT  optional Codex model and reasoning effort for the
+#                               judge (empty = the Codex CLI default); a stronger
+#                               model for large, lock, money or security PRs
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 CONF=${COORD_CONF:-$HERE/coordinator.conf}
@@ -75,6 +78,8 @@ JUDGE_LINES=$(setting JUDGE_LINES 500)
 OUTDIR=$(setting JUDGE_OUT "$HERE/reports/judge")
 STATUS_REPO=$(setting JUDGE_STATUS_REPO "")
 UNSET_ENV=$(setting JUDGE_UNSET_ENV "")
+JUDGE_MODEL=$(setting JUDGE_MODEL "")
+JUDGE_EFFORT=$(setting JUDGE_EFFORT "")
 PREFLIGHT_REQUIRED=$(setting JUDGE_PREFLIGHT_REQUIRED 0)
 PREFLIGHT_CHECKER=$(setting JUDGE_PREFLIGHT_CHECKER "")
 PREFLIGHT_CHECKER_SHA256=$(setting JUDGE_PREFLIGHT_CHECKER_SHA256 "")
@@ -385,6 +390,9 @@ def check(vfile, ctx, receipt):
         if built_from == vname:
             hold(f"{os.path.basename(ctx)} was built FROM {vname}, so it is not the packet {vname} answered; re-run with --packet <the packet it answered>")
         rb, rv = round_of(built_from), round_of(vname)
+        pr_of = lambda n: (re.match(r"pr([^-]+)-", os.path.basename(n)) or [None, None])[1]
+        if pr_of(built_from) != pr_of(vname):
+            rb = rv = None  # a follow-up PR answering another PR's packet: round numbers are not comparable; fall back to mtime
         bf = os.path.join(os.path.dirname(os.path.abspath(vfile)), built_from)
         later = (rb >= rv) if (rb is not None and rv is not None) else \
                 (os.path.isfile(bf) and os.path.getmtime(bf) >= os.path.getmtime(vfile))
@@ -599,11 +607,15 @@ codex_review() {
   # process reach production, tokens it has no use for)
   local v UNSETS=()
   for v in $UNSET_ENV; do [[ $v =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && UNSETS+=(-u "$v"); done
+  # JUDGE_MODEL / JUDGE_EFFORT: optional; empty = the Codex CLI's own default
+  local MODEL_ARGS=()
+  [ -n "$JUDGE_MODEL" ] && MODEL_ARGS+=(-m "$JUDGE_MODEL")
+  [ -n "$JUDGE_EFFORT" ] && MODEL_ARGS+=(-c "model_reasoning_effort=$JUDGE_EFFORT")
   # `codex review --base` refuses a custom prompt, so the judge is `codex exec`
   # in a read-only sandbox on the PR head, fed the packet (spec + diff).
   { echo "The PR's code is checked out at $sha. Compare ONLY with merge base $REVIEW_MERGE_BASE (git diff $REVIEW_MERGE_BASE $sha), matching the pinned Diff below. Read any file you need; change nothing."
     echo; cat "$f.ctx"; } \
-    | env ${UNSETS[@]+"${UNSETS[@]}"} codex exec -s read-only --ephemeral -C "$JUDGE_WT" -o "$f" - > "$f.log" 2>&1 || rc=$?
+    | env ${UNSETS[@]+"${UNSETS[@]}"} codex exec ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} -s read-only --ephemeral -C "$JUDGE_WT" -o "$f" - > "$f.log" 2>&1 || rc=$?
   echo "codex verdict for #$pr ($sha): $f (log $f.log)"
   if [ "$rc" -ne 0 ]; then
     res="HOLD: codex exited $rc; see $f.log"; vrc=2

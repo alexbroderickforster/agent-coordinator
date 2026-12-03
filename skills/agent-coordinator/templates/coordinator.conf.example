@@ -51,6 +51,11 @@ JUDGE_LINES='500'
 # Env names the Codex judge must never inherit, space-separated (for example
 # an opt-in that lets local code reach production, or deploy tokens):
 JUDGE_UNSET_ENV=''
+# Codex model and reasoning effort for the judge (empty = the CLI default).
+# Many teams use a cheaper default and override JUDGE_MODEL per run for
+# large, lock/cache, money or security PRs:
+JUDGE_MODEL=''
+JUDGE_EFFORT=''
 # Paths whose change always needs a judge. Leave empty for the built-in list
 # (money, auth/access as a word or path segment, sends, privacy, sessions and
 # tokens, grants, migrations, deploy config). Setting it REPLACES that list.
